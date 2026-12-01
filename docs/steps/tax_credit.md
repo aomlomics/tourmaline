@@ -234,6 +234,16 @@ snakemake --use-conda -s tax_credit_step.Snakefile run_tax_credit \
 Tourmaline checks for this and stops with an explanatory message rather than silently
 skipping the new database.
 
+### Adding parameter values to a finished run
+
+Parameter sweeps need no extra steps: add values to a list (e.g. another
+`revamp_taxonomy_cutoffs_values` set, an `nb_confidence_values` entry or a
+`revamp_query_cov_values` value) and rerun the same command. Any config edit rebuilds the
+assignment manifest, which takes seconds. Only the jobs the manifest adds then run,
+reusing each fold's existing BLAST search, fitted classifier or index; finished jobs are
+kept. Evaluation and plots are then rerun over every job. A job whose own settings
+changed (its row in `assignment_manifest.tsv`) reruns.
+
 ### Running one phase directly
 
 For debugging, individual phases can be run without Snakemake:

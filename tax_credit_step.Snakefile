@@ -1,5 +1,7 @@
 ## Tourmaline tax-credit Snakemake workflow.
 ## Invoked via `tourmaline.sh --step tax-credit`.
+import hashlib
+import json
 import os
 import shutil
 
@@ -71,6 +73,15 @@ config_output_path = run_output + config["run_name"] + "-tax-credit_config.yaml"
 shutil.copy(workflow.configfiles[0], config_output_path)
 
 CONFIGFILE = workflow.configfiles[0]
+
+# Fingerprint of the loaded config. A params value of the manifest checkpoint, so
+# editing the config (e.g. adding a cutoff set to sweep) rebuilds the manifest on
+# the next run. Assignment jobs take the manifest as ancient(), so a rebuilt
+# manifest runs only the jobs it adds, plus any whose own manifest row changed
+# (their `row` param); finished jobs, BLAST/fit jobs included, are left alone.
+CONFIG_FINGERPRINT = hashlib.md5(
+    json.dumps(config, sort_keys=True, default=str).encode()
+).hexdigest()
 
 
 def _row_str(row, field, default=""):
@@ -491,6 +502,7 @@ checkpoint tax_credit_prepare_manifest:
         benchmarks_dir + "prepare_manifest.tsv"
     params:
         cfg=CONFIGFILE,
+        config_fingerprint=CONFIG_FINGERPRINT,
     conda:
         "qiime2-amplicon-2024.10"
     shell:
@@ -501,8 +513,11 @@ rule tax_credit_assign_fold:
     input:
         # plain path, not checkpoints...get(): these jobs are only requested via
         # the checkpoint-aware aggregators, so re-evaluating each one on checkpoint
-        # update is unnecessary (and very slow with thousands of jobs)
-        manifest=manifest_fp,
+        # update is unnecessary (and very slow with thousands of jobs).
+        # ancient(): the manifest is rebuilt whenever the config changes, and that
+        # must not rerun finished jobs (each fold's BLAST can take hours). A job
+        # whose own manifest row changed still reruns through its `row` param.
+        manifest=ancient(manifest_fp),
         fit_done=_assign_fit_done,
     output:
         touch(assign_done_dir + "{job_id}.done"),
